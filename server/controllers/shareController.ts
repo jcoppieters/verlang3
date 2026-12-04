@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { query, queryOne } from '../config/database';
-import { encodeShareId, decodeShareId } from '../utils/helpers';
+import { encodeShareId, decodeShareId, isGiftRevealed, redactGift } from '../utils/helpers';
 import { AuthRequest } from '../middleware/auth';
 
 // Get public shared list
@@ -35,11 +35,11 @@ export async function getSharedList(req: Request, res: Response): Promise<void> 
       return;
     }
 
-    // Get items (only show items that should be visible)
+    // Get items. showfrom never hides an item from a list's visitors - it only
+    // controls when a donation is revealed to the owner.
     const items = await query(
-      `SELECT i.*, 
-        IFNULL(u.name, i.givenname) as username,
-        IF(i.showfrom <= DATE(NOW()) OR i.showfrom IS NULL, 'T', 'F') as shown
+      `SELECT i.*,
+        IFNULL(u.name, i.givenname) as username
        FROM items i
        LEFT JOIN users u ON i.givenby = u.id
        WHERE i.list = ?
@@ -47,8 +47,12 @@ export async function getSharedList(req: Request, res: Response): Promise<void> 
       [listId]
     );
 
-    // Filter out items that shouldn't be shown yet
-    const visibleItems = items.filter((item: any) => item.shown === 'T');
+    // This endpoint needs no login, so the caller may well be the list owner
+    // opening their own share link. Redact gifts that have not reached their
+    // reveal date, exactly as the owner's own list view does.
+    const visibleItems = items.map((item: any) =>
+      isGiftRevealed(item) ? item : redactGift(item)
+    );
 
     res.json({
       success: true,

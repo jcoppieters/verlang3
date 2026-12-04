@@ -303,12 +303,6 @@ function renderAddItemPage(listId) {
             <input type="number" id="itemPrice" name="price" class="input" step="0.01" min="0" placeholder="${t('enter_item_price')}" />
           </div>
           
-          <div class="form-group">
-            <label class="label" for="itemShowFrom">${t('show_from_date')}</label>
-            <input type="date" id="itemShowFrom" name="showfrom" class="input" />
-            <p class="text-small text-muted mt-1">${t('show_from_hint')}</p>
-          </div>
-          
           <div class="card-footer">
             <button type="button" class="btn btn-secondary" data-action="back">${t('cancel')}</button>
             <button type="submit" class="btn btn-primary">${t('add_item')}</button>
@@ -335,7 +329,6 @@ async function handleAddItem(e) {
     description: formData.get('description').trim(),
     url: formData.get('url').trim(),
     price: formData.get('price') || null,
-    showfrom: formData.get('showfrom') || null,
   };
   
   const submitBtn = e.target.querySelector('button[type="submit"]');
@@ -659,10 +652,9 @@ function reserveItem(itemId, itemName) {
             <p class="mb-4">${t('reserve_item_message').replace('{name}', escapeHtml(itemName))}</p>
             <p class="text-small text-muted mb-4">${t('reserve_item_hint')}</p>
             
-            <div class="form-group mb-0">
-              <label class="label" for="reserveComment">${t('comment_optional')}</label>
-              <textarea id="reserveComment" name="comment" class="textarea" placeholder="${t('leave_message_placeholder')}"></textarea>
-            </div>
+            <p class="text-small mb-0" style="color: var(--color-warning);">
+              ${t('reserve_owner_never_sees')}
+            </p>
           </div>
           
           <div class="modal-footer">

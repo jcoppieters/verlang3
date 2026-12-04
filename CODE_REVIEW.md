@@ -73,7 +73,9 @@ Now `app.set('trust proxy', 1)` — only the single nginx hop is trusted, so spo
 
 ### M2. Editing an item wipes its priority and `showfrom` — ✅ FIXED
 
-`updateItem` now preserves the existing `priority`/`showfrom` when the request doesn't provide them (`priority ?? item.priority`, `showfrom !== undefined ? showfrom : item.showfrom`).
+`updateItem` now preserves the existing `priority` when the request doesn't provide it (`priority ?? item.priority`).
+
+Superseded for `showfrom`: it is now the giver's reveal date only, so `updateItem` no longer touches that column at all - there is nothing for an owner edit to wipe.
 
 ### M3. Reservation race condition — ✅ FIXED
 

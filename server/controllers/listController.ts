@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import { query, queryOne, insert, execute } from '../config/database';
-import { encodeShareId } from '../utils/helpers';
+import { encodeShareId, isGiftRevealed, redactGift } from '../utils/helpers';
 import { sendShareEmail } from '../utils/email';
 import { config } from '../config/conf';
 
@@ -121,26 +121,12 @@ export async function getList(req: AuthRequest, res: Response): Promise<void> {
       [listId]
     );
 
-    // The owner must never learn which of their own items are reserved or
-    // donated (and by whom) - that would spoil the surprise. A donor can
-    // optionally opt in to an early reveal via showfrom; reservations have
-    // no such opt-in and stay hidden from the owner until donated.
+    // The owner must not learn which of their own items are reserved - that
+    // would spoil the surprise, and reservations are never revealed to them.
+    // Donations are shown as soon as they happen, unless the giver set a
+    // reveal date (showfrom) that has not arrived yet.
     const responseItems = isOwner
-      ? items.map((item: any) => {
-          const revealed = item.status === 'S' && !!item.showfrom && new Date(item.showfrom) <= new Date();
-          if (revealed) {
-            return item;
-          }
-          return {
-            ...item,
-            status: 'A',
-            givenby: null,
-            givenname: null,
-            givencomment: null,
-            givenat: null,
-            username: null
-          };
-        })
+      ? items.map((item: any) => (isGiftRevealed(item) ? item : redactGift(item)))
       : items;
 
     res.json({

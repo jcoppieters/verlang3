@@ -469,10 +469,13 @@ Auth: Required (must be owner of list)
   "url": "https://example.com/headphones",
   "description": "Noise cancelling, over-ear",
   "price": "€150",
-  "priority": 80,
-  "showfrom": "2024-02-01"
+  "priority": 80
 }
 ```
+
+`showfrom` is not accepted here: it belongs to the giver, not to the list owner
+(see [Item Reveal Date](#item-reveal-date)). New items are always created with
+`showfrom: null`.
 
 **Response (201 Created):**
 ```json
@@ -488,7 +491,7 @@ Auth: Required (must be owner of list)
     "price": "€150",
     "priority": 80,
     "status": "A",
-    "showfrom": "2024-02-01"
+    "showfrom": null
   }
 }
 ```
@@ -508,10 +511,12 @@ Auth: Required (must be owner of list)
   "url": "https://example.com/headphones-new",
   "description": "Noise cancelling, over-ear, black color",
   "price": "€140",
-  "priority": 85,
-  "showfrom": null
+  "priority": 85
 }
 ```
+
+`showfrom` is ignored here. An owner edit never writes or clears it, so it
+cannot overwrite a giver's reveal date.
 
 **Response (200 OK):**
 ```json
@@ -561,6 +566,10 @@ Auth: Required (must be following the list)
 }
 ```
 
+A reservation takes no reveal date: it is never shown to the list owner, only to
+the other people who can see the list. The web UI therefore sends no body at
+all - `comment` is accepted but nobody gets to read it.
+
 **Response (200 OK):**
 ```json
 {
@@ -588,9 +597,15 @@ Auth: Required (must have reserved it, or be viewing public share)
 **Request Body (optional):**
 ```json
 {
-  "comment": "Enjoy your gift!"
+  "comment": "Enjoy your gift!",
+  "showfrom": "2026-12-25"
 }
 ```
+
+`showfrom` is the optional reveal date (`YYYY-MM-DD`): the donation stays hidden
+from the list owner until that day. Omit it - the normal case - and the owner
+sees immediately that this item was bought, by whom, and the `comment`. An
+invalid date is rejected with `400`. See [Item Reveal Date](#item-reveal-date).
 
 **Response (200 OK):**
 ```json
@@ -806,6 +821,29 @@ All endpoints may return the following error responses:
 - `A` - Available
 - `R` - Reserved
 - `S` - Donated/Given (from Dutch "Schenken")
+
+---
+
+## Item Reveal Date
+
+`showfrom` has exactly one purpose: it is the date from which the **list owner**
+may see that one of their items was bought - who bought it (`givenby`,
+`givenname`, `username`), when (`givenat`), and the accompanying message
+(`givencomment`).
+
+- Only `POST /api/items/:id/donate` writes it, and only as `YYYY-MM-DD`; a
+  non-empty value that is not a valid date is rejected with `400` rather than
+  stored as `NULL`. Taking a gift back clears it.
+- Setting a reveal date is the exception: a donation without one is shown to the
+  owner immediately.
+- Reservations (`R`) have no reveal date and are **never** revealed to the owner.
+- Until a donation's reveal date arrives, every response that could reach the
+  owner reports the item as `status: "A"` with `givenby`, `givenname`,
+  `givencomment`, `givenat`, `username` and `showfrom` set to `null`. This
+  applies to `GET /api/lists/:id` for the owner and to the unauthenticated
+  `GET /api/share/:encodedId`, whose caller cannot be identified.
+- `showfrom` never hides an item itself: items are always listed, only the gift
+  information attached to them is withheld.
 
 ---
 

@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import { queryOne, insert, execute } from '../config/database';
+import { parseRevealDate } from '../utils/helpers';
 
 interface Item {
   id: number;
@@ -30,7 +31,7 @@ export async function addItem(req: AuthRequest, res: Response): Promise<void> {
     }
 
     const listId = parseInt(req.params.listId);
-    const { name, url = '', description = '', price = '', showfrom = null } = req.body;
+    const { name, url = '', description = '', price = '' } = req.body;
 
     // Check list ownership
     const list = await queryOne(
@@ -63,9 +64,9 @@ export async function addItem(req: AuthRequest, res: Response): Promise<void> {
 
     // Insert item
     const itemId = await insert(
-      `INSERT INTO items (list, name, url, description, price, priority, showfrom, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'A')`,
-      [listId, name, url, description, price, newPriority, showfrom]
+      `INSERT INTO items (list, name, url, description, price, priority, status)
+       VALUES (?, ?, ?, ?, ?, ?, 'A')`,
+      [listId, name, url, description, price, newPriority]
     );
 
     // Update list lastupdate
@@ -102,7 +103,7 @@ export async function updateItem(req: AuthRequest, res: Response): Promise<void>
     }
 
     const itemId = parseInt(req.params.id);
-    const { name, url, description, price, priority, showfrom } = req.body;
+    const { name, url, description, price, priority } = req.body;
 
     // Get item and check ownership
     const item = await queryOne<Item>(
@@ -129,14 +130,15 @@ export async function updateItem(req: AuthRequest, res: Response): Promise<void>
       return;
     }
 
-    // Update item (preserve priority/showfrom when not provided, e.g. edit modal)
+    // Update item (preserve priority when not provided, e.g. edit modal).
+    // showfrom is deliberately absent: it is the giver's reveal date, so an
+    // owner edit must never write or clear it.
     await execute(
       `UPDATE items 
-       SET name = ?, url = ?, description = ?, price = ?, priority = ?, showfrom = ?
+       SET name = ?, url = ?, description = ?, price = ?, priority = ?
        WHERE id = ?`,
       [name, url || '', description || '', price || '',
        priority ?? item.priority,
-       showfrom !== undefined ? showfrom : item.showfrom,
        itemId]
     );
 
@@ -315,7 +317,24 @@ export async function donateItem(req: AuthRequest, res: Response): Promise<void>
     }
 
     const itemId = parseInt(req.params.id);
-    const { comment = '', showfrom = null } = req.body;
+    const { comment = '' } = req.body;
+    // Reveal date: the date from which the owner may see this donation. Left
+    // empty (the normal case), the donation is shown to the owner right away.
+    const requestedShowfrom = req.body.showfrom;
+    const showfrom = parseRevealDate(requestedShowfrom);
+    const showfromGiven = requestedShowfrom !== undefined
+      && requestedShowfrom !== null
+      && requestedShowfrom !== '';
+
+    // Never silently drop a date the giver did set: without it the donation
+    // would be revealed immediately, which is the opposite of what they asked.
+    if (showfromGiven && showfrom === null) {
+      res.status(400).json({
+        success: false,
+        error: 'Reveal date must be a valid date (YYYY-MM-DD)'
+      });
+      return;
+    }
 
     // Get item
     const item = await queryOne<Item>(
@@ -364,7 +383,7 @@ export async function donateItem(req: AuthRequest, res: Response): Promise<void>
       `UPDATE items 
        SET status = 'S', givenby = ?, givencomment = ?, givenat = NOW(), showfrom = ?
        WHERE id = ? AND (status = 'A' OR (status = 'R' AND givenby = ?))`,
-      [req.user.id, comment, showfrom || null, itemId, req.user.id]
+      [req.user.id, comment, showfrom, itemId, req.user.id]
     );
 
     if (result.affectedRows === 0) {
@@ -435,7 +454,8 @@ export async function takebackItem(req: AuthRequest, res: Response): Promise<voi
     // Reset item status
     await execute(
       `UPDATE items 
-       SET status = 'A', givenby = NULL, givenname = NULL, givencomment = '', givenat = NULL
+       SET status = 'A', givenby = NULL, givenname = NULL, givencomment = '',
+           givenat = NULL, showfrom = NULL
        WHERE id = ?`,
       [itemId]
     );
