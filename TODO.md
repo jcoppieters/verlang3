@@ -45,4 +45,4 @@ Not committed release work: PWA/offline support, push notifications, item images
 
 ## Deployment History
 
-The old checklist records production deployments through v3.0.2 on 2026-07-01. v3.0.17 was deployed to production on 2026-12-05 via `updVerlang.sh`; `/api/health` and pm2 both report 3.0.17.
+The old checklist records production deployments through v3.0.2 on 2026-07-01. v3.0.18 was deployed to production on 2026-12-08 via `updVerlang.sh`; `/api/health` reports 3.0.18.
