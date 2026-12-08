@@ -103,7 +103,7 @@ export async function updateItem(req: AuthRequest, res: Response): Promise<void>
     }
 
     const itemId = parseInt(req.params.id);
-    const { name, url, description, price, priority } = req.body;
+    const { name, url, description, price, priority, list: targetList } = req.body;
 
     // Get item and check ownership
     const item = await queryOne<Item>(
@@ -130,20 +130,65 @@ export async function updateItem(req: AuthRequest, res: Response): Promise<void>
       return;
     }
 
+    // Optional move to another list of the same owner
+    let newListId = item.list;
+    let newPriority = priority ?? item.priority;
+
+    if (targetList !== undefined && targetList !== null && targetList !== '') {
+      const requestedListId = parseInt(targetList);
+
+      if (requestedListId !== item.list) {
+        const destination = await queryOne<{ user: number }>(
+          'SELECT user FROM lists WHERE id = ?',
+          [requestedListId]
+        );
+
+        if (!destination) {
+          res.status(404).json({
+            success: false,
+            error: 'Target list not found'
+          });
+          return;
+        }
+
+        if (destination.user !== req.user.id) {
+          res.status(403).json({
+            success: false,
+            error: 'You can only move items to your own lists'
+          });
+          return;
+        }
+
+        newListId = requestedListId;
+
+        // Place the moved item at the top of the target list
+        if (priority === undefined || priority === null || priority === '') {
+          const maxPriorityResult = await queryOne<{ maxPriority: number | null }>(
+            'SELECT MAX(priority) as maxPriority FROM items WHERE list = ?',
+            [newListId]
+          );
+          newPriority = (maxPriorityResult?.maxPriority || 0) + 1;
+        }
+      }
+    }
+
     // Update item (preserve priority when not provided, e.g. edit modal).
     // showfrom is deliberately absent: it is the giver's reveal date, so an
     // owner edit must never write or clear it.
     await execute(
       `UPDATE items 
-       SET name = ?, url = ?, description = ?, price = ?, priority = ?
+       SET name = ?, url = ?, description = ?, price = ?, priority = ?, list = ?
        WHERE id = ?`,
       [name, url || '', description || '', price || '',
-       priority ?? item.priority,
+       newPriority, newListId,
        itemId]
     );
 
-    // Update list lastupdate
+    // Update lastupdate on every list involved (source and destination)
     await execute('UPDATE lists SET lastupdate = NOW() WHERE id = ?', [item.list]);
+    if (newListId !== item.list) {
+      await execute('UPDATE lists SET lastupdate = NOW() WHERE id = ?', [newListId]);
+    }
 
     const updatedItem = await queryOne<Item>(
       'SELECT * FROM items WHERE id = ?',

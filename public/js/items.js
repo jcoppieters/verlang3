@@ -442,13 +442,28 @@ async function showEditItemModal(itemId) {
   if (!listId) return;
   
   try {
-    const response = await listsAPI.get(listId);
+    // Own lists are needed for the "move to another list" dropdown; a failure
+    // there must not block editing, so fall back to no dropdown.
+    const [response, allLists] = await Promise.all([
+      listsAPI.get(listId),
+      listsAPI.getAll().catch(() => ({ myLists: [] }))
+    ]);
     const item = response.items?.find(i => i.id === itemId);
     
     if (!item) {
       ui.showToast(t('item_not_found'), 'error');
       return;
     }
+    
+    const myLists = allLists?.myLists || [];
+    const listSelector = myLists.length > 1 ? `
+              <div class="form-group">
+                <label class="label" for="editItemList">${t('in_list')}</label>
+                <select id="editItemList" name="list" class="input">
+                  ${myLists.map(l => `<option value="${l.id}" ${l.id === item.list ? 'selected' : ''}>${escapeHtml(l.name)}</option>`).join('')}
+                </select>
+              </div>
+            ` : '';
     
     const modal = document.getElementById('modalContainer');
     modal.innerHTML = `
@@ -459,7 +474,7 @@ async function showEditItemModal(itemId) {
             <button class="modal-close" data-action="closeModal">&times;</button>
           </div>
           
-          <form id="editItemModalForm" data-item-id="${itemId}">
+          <form id="editItemModalForm" data-item-id="${itemId}" data-list-id="${item.list}">
             <div class="modal-body">
               <div class="form-group">
                 <label class="label" for="editItemName">${t('item_name')} *</label>
@@ -480,6 +495,7 @@ async function showEditItemModal(itemId) {
                 <label class="label" for="editItemPrice">${t('price')}</label>
                 <input type="number" id="editItemPrice" name="price" class="input" step="0.01" min="0" value="${escapeHtml(item.price || '')}" />
               </div>
+              ${listSelector}
             </div>
             
             <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
@@ -510,6 +526,7 @@ async function handleEditItemModal(e) {
   e.preventDefault();
   
   const itemId = e.target.dataset.itemId;
+  const currentListId = e.target.dataset.listId;
   const formData = new FormData(e.target);
   const itemData = {
     name: formData.get('name').trim(),
@@ -517,6 +534,15 @@ async function handleEditItemModal(e) {
     url: formData.get('url').trim(),
     price: formData.get('price') || '',
   };
+  
+  // The list dropdown is only present when the user owns more than one list
+  const listSelect = e.target.querySelector('select[name="list"]');
+  const targetListId = listSelect ? listSelect.value : currentListId;
+  const targetListName = listSelect ? listSelect.selectedOptions[0]?.textContent.trim() : '';
+  const isMove = targetListId !== currentListId;
+  if (isMove) {
+    itemData.list = targetListId;
+  }
   
   const submitBtn = e.target.querySelector('button[type="submit"]');
   submitBtn.disabled = true;
@@ -526,9 +552,15 @@ async function handleEditItemModal(e) {
     const response = await itemsAPI.update(itemId, itemData);
     
     if (response.success) {
-      ui.showToast(t('item_updated'), 'success');
       closeModal();
-      window.location.reload();
+      
+      if (isMove) {
+        ui.showToast(t('item_moved_to_list', { name: targetListName }), 'success');
+        window.location.hash = `#/lists/${targetListId}`;
+      } else {
+        ui.showToast(t('item_updated'), 'success');
+        window.location.reload();
+      }
     }
   } catch (error) {
     ui.showToast(error.message || t('failed_to_add_item'), 'error');

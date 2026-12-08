@@ -1,6 +1,6 @@
 {
   "name": "verlanglijstje-v3",
-  "version": "3.0.17",
+  "version": "3.0.18",
   "description": "Modern wishlist management platform",
   "main": "dist/server.js",
   "scripts": {

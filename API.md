@@ -511,9 +511,14 @@ Auth: Required (must be owner of list)
   "url": "https://example.com/headphones-new",
   "description": "Noise cancelling, over-ear, black color",
   "price": "€140",
-  "priority": 85
+  "priority": 85,
+  "list": 42
 }
 ```
+
+`list` is optional. When it names another list owned by the same user, the item
+is moved to that list and placed at the top of it (unless `priority` is also
+given). A list owned by somebody else is rejected with 403.
 
 `showfrom` is ignored here. An owner edit never writes or clears it, so it
 cannot overwrite a giver's reveal date.

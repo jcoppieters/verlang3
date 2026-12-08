@@ -93,7 +93,7 @@ export function validateList(req: Request, res: Response, next: NextFunction): v
 
 // Validate item data
 export function validateItem(req: Request, res: Response, next: NextFunction): void {
-  const { name, url, description, price, priority } = req.body;
+  const { name, url, description, price, priority, list } = req.body;
   const errors: string[] = [];
 
   if (isEmpty(name)) {
@@ -118,6 +118,14 @@ export function validateItem(req: Request, res: Response, next: NextFunction): v
     const priorityNum = parseInt(priority);
     if (isNaN(priorityNum) || priorityNum < 0 || priorityNum > 100) {
       errors.push('Priority must be a number between 0 and 100');
+    }
+  }
+
+  // Optional target list (used when an item is moved to another list)
+  if (list !== undefined && list !== null && list !== '') {
+    const listNum = parseInt(list);
+    if (isNaN(listNum) || listNum < 1) {
+      errors.push('Invalid list');
     }
   }
 
